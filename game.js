@@ -1,10 +1,19 @@
 (() => {
   const canvas = document.getElementById('gameCanvas');
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
 
   const W = canvas.width;
   const H = canvas.height;
   const STORAGE_KEY = 'sky_vanguard_highscore_v1';
+
+  // Cached background gradients to avoid per-frame allocations
+  const bgGradEarly = ctx.createLinearGradient(0, 0, 0, H);
+  bgGradEarly.addColorStop(0, '#18181b');
+  bgGradEarly.addColorStop(1, '#09090b');
+
+  const bgGradDeep = ctx.createLinearGradient(0, 0, 0, H);
+  bgGradDeep.addColorStop(0, '#09090b');
+  bgGradDeep.addColorStop(1, '#050507');
 
   // DOM Elements
   const hud = document.getElementById('hud');
@@ -253,7 +262,10 @@
   }
 
   function spawnParticles(x, y, color, count = 14, speed = 170, size = 3.5) {
-    for (let i = 0; i < count; i++) {
+    const room = 150 - particles.length;
+    if (room <= 0) return;
+    const total = Math.min(count, room);
+    for (let i = 0; i < total; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = (0.3 + Math.random() * 0.7) * speed;
       particles.push({
@@ -610,7 +622,7 @@
     if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
 
     // Thruster exhaust particles
-    if (Math.random() < 0.75) {
+    if (particles.length < 150 && Math.random() < 0.75) {
       particles.push({
         x: player.x + (Math.random() - 0.5) * 8,
         y: player.y + 22,
@@ -849,11 +861,8 @@
 
   // Drawing Helpers
   function drawBackground() {
-    const grad = ctx.createLinearGradient(0, 0, 0, H);
     const waveDim = Math.min(1, (state.wave - 1) * 0.1);
-    grad.addColorStop(0, waveDim > 0.5 ? '#09090b' : '#18181b');
-    grad.addColorStop(1, '#09090b');
-    ctx.fillStyle = grad;
+    ctx.fillStyle = waveDim > 0.5 ? bgGradDeep : bgGradEarly;
     ctx.fillRect(0, 0, W, H);
 
     // Subtle atmospheric clouds
@@ -883,10 +892,6 @@
 
     const { primary, secondary, cockpit } = player.cfg;
 
-    // Wing shadow
-    ctx.shadowColor = 'rgba(255, 255, 255, 0.35)';
-    ctx.shadowBlur = 8;
-
     // Main fuselage & wings
     ctx.fillStyle = secondary;
     ctx.beginPath();
@@ -911,7 +916,6 @@
     ctx.fill();
 
     // Cockpit
-    ctx.shadowBlur = 0;
     ctx.fillStyle = cockpit;
     ctx.beginPath();
     ctx.ellipse(0, -5, 4, 9, 0, 0, Math.PI * 2);
@@ -1052,29 +1056,25 @@
       powerups.forEach(drawPowerup);
 
       // Player Bullets
-      bullets.forEach((b) => {
-        ctx.save();
-        ctx.shadowColor = b.color;
-        ctx.shadowBlur = 10;
+      for (let i = 0; i < bullets.length; i++) {
+        const b = bullets[i];
         ctx.fillStyle = b.color;
         ctx.beginPath();
         ctx.roundRect(b.x - b.r * 0.6, b.y - b.r * 1.8, b.r * 1.2, b.r * 3.6, 4);
         ctx.fill();
-        ctx.restore();
-      });
+      }
 
       // Enemy Bullets
-      enemyBullets.forEach((eb) => {
-        ctx.save();
+      ctx.strokeStyle = '#09090b';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < enemyBullets.length; i++) {
+        const eb = enemyBullets[i];
         ctx.fillStyle = eb.color;
-        ctx.strokeStyle = '#09090b';
-        ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.arc(eb.x, eb.y, eb.r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        ctx.restore();
-      });
+      }
 
       // Enemies & Boss
       enemies.forEach(drawEnemy);
@@ -1118,11 +1118,12 @@
     if (state.bannerTimer > 0 && state.mode === 'playing') {
       ctx.save();
       ctx.globalAlpha = Math.min(1, state.bannerTimer);
-      ctx.fillStyle = '#ffffff';
       ctx.font = '900 22px Orbitron, sans-serif';
       ctx.textAlign = 'center';
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
-      ctx.shadowBlur = 10;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+      ctx.lineWidth = 4;
+      ctx.strokeText(state.bannerText, W / 2, H * 0.38);
+      ctx.fillStyle = '#ffffff';
       ctx.fillText(state.bannerText, W / 2, H * 0.38);
       ctx.restore();
     }
@@ -1130,14 +1131,30 @@
     ctx.restore();
   }
 
-  // Main Animation Loop
+  // Main Animation Loop (90 FPS fixed-timestep physics + frame pacing)
+  const FIXED_STEP = 1 / 90;
+  const MIN_FRAME_MS = 1000 / 98; // Paces 120Hz/144Hz near 90 FPS without skipping 90Hz vsync
   let lastTime = performance.now();
+  let lastRenderTime = lastTime;
+  let accumulator = 0;
+
   function loop(now) {
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
-    lastTime = now;
-    update(dt);
-    render();
     requestAnimationFrame(loop);
+
+    const elapsedMs = now - lastRenderTime;
+    if (elapsedMs < MIN_FRAME_MS) return;
+    lastRenderTime = now;
+
+    const frameDt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    accumulator += frameDt;
+
+    while (accumulator >= FIXED_STEP) {
+      update(FIXED_STEP);
+      accumulator -= FIXED_STEP;
+    }
+
+    render();
   }
   requestAnimationFrame(loop);
 
