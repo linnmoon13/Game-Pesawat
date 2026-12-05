@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="author" content="Syafiq Aminudin" />
+  <title>Sky Vanguard — Game Pesawat 2D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="canvas-wrapper">
+      <canvas id="gameCanvas" width="540" height="800"></canvas>
+
+      <!-- Top HUD -->
+      <header class="hud hidden" id="hud">
+        <div class="hud-left">
+          <div class="stat-pill">
+            <span class="label">SKOR</span>
+            <span class="value" id="scoreVal">0</span>
+          </div>
+          <div class="stat-pill combo-pill hidden" id="comboPill">
+            <span class="value" id="comboVal">x2</span>
+          </div>
+        </div>
+
+        <div class="hud-center">
+          <div class="wave-badge">
+            <span>WAVE</span>
+            <strong id="waveVal">1</strong>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <button class="icon-btn" id="autoFireBtn" title="Toggle Auto-Fire (F)">
+            <span id="autoFireIcon">AUTO: ON</span>
+          </button>
+          <button class="icon-btn" id="soundBtn" title="Suara (M)">🔊</button>
+          <button class="icon-btn" id="pauseBtn" title="Jeda (P)">⏸</button>
+        </div>
+      </header>
+
+      <!-- Bottom Status Bar -->
+      <footer class="status-bar hidden" id="statusBar">
+        <div class="hp-section">
+          <span class="bar-label">HP</span>
+          <div class="hp-track">
+            <div class="hp-fill" id="hpFill"></div>
+          </div>
+        </div>
+        <div class="power-badges">
+          <div class="badge weapon-badge" title="Level Senjata">
+            ⚡ LV.<span id="weaponLvVal">1</span>
+          </div>
+          <button class="badge bomb-badge" id="bombBtn" title="Nova Bomb (B / Shift)">
+            💣 <span id="bombVal">2</span>
+          </button>
+        </div>
+      </footer>
+
+      <!-- Boss HP Bar -->
+      <div class="boss-hud hidden" id="bossHud">
+        <div class="boss-name" id="bossName">SKY DREADNOUGHT</div>
+        <div class="boss-hp-track">
+          <div class="boss-hp-fill" id="bossHpFill"></div>
+        </div>
+      </div>
+
+      <!-- Start Screen -->
+      <section class="overlay" id="startScreen">
+        <div class="panel">
+          <div class="game-badge">ARCADE 2D SHOOTER</div>
+          <h1 class="title">SKY<span>VANGUARD</span></h1>
+          <p class="subtitle">Kuasai langit, kumpulkan upgrade senjata, dan hancurkan armada musuh!</p>
+
+          <div class="plane-select">
+            <button class="plane-card active" data-plane="falcon">
+              <div class="plane-preview falcon"></div>
+              <div class="plane-info">
+                <strong>F-22 Falcon</strong>
+                <span>Seimbang &amp; Lincah</span>
+              </div>
+            </button>
+            <button class="plane-card" data-plane="viper">
+              <div class="plane-preview viper"></div>
+              <div class="plane-info">
+                <strong>X-9 Viper</strong>
+                <span>Cepat &amp; Tembakan Deras</span>
+              </div>
+            </button>
+            <button class="plane-card" data-plane="titan">
+              <div class="plane-preview titan"></div>
+              <div class="plane-info">
+                <strong>A-10 Titan</strong>
+                <span>Armor Tebal &amp; Kuat</span>
+              </div>
+            </button>
+          </div>
+
+          <div class="controls-grid">
+            <div><kbd>WASD</kbd> / <kbd>Panah</kbd> Gerak</div>
+            <div><kbd>Spasi</kbd> Tembak</div>
+            <div><kbd>B</kbd> / <kbd>Shift</kbd> Nova Bomb</div>
+            <div><kbd>HP / Mouse</kbd> Geser Layar</div>
+          </div>
+
+          <div class="high-score-banner">
+            🏆 Skor Tertinggi: <strong id="startHighScore">0</strong>
+          </div>
+
+          <button class="primary-btn" id="startBtn">MULAI MISI</button>
+          <p class="dev-credit">Developed by <strong>Syafiq Aminudin</strong></p>
+        </div>
+      </section>
+
+      <!-- Pause Screen -->
+      <section class="overlay hidden" id="pauseScreen">
+        <div class="panel compact">
+          <h2 class="overlay-title">MISI DIJEDA</h2>
+          <p class="subtitle">Tarik napas sejenak, Pilot.</p>
+          <div class="btn-stack">
+            <button class="primary-btn" id="resumeBtn">LANJUTKAN</button>
+            <button class="secondary-btn" id="restartFromPauseBtn">ULANGI MISI</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Screen -->
+      <section class="overlay hidden" id="gameOverScreen">
+        <div class="panel">
+          <div class="game-badge danger">PESAWAT HANCUR</div>
+          <h2 class="overlay-title">GAME OVER</h2>
+
+          <div class="stats-summary">
+            <div class="summary-item">
+              <span>Skor Akhir</span>
+              <strong id="finalScore">0</strong>
+            </div>
+            <div class="summary-item">
+              <span>Rekor Terbaik</span>
+              <strong id="finalHighScore">0</strong>
+            </div>
+            <div class="summary-item">
+              <span>Wave Tercapai</span>
+              <strong id="finalWave">1</strong>
+            </div>
+            <div class="summary-item">
+              <span>Musuh Hancur</span>
+              <strong id="finalKills">0</strong>
+            </div>
+          </div>
+
+          <div class="new-record hidden" id="newRecordBadge">🎉 REKOR BARU!</div>
+
+          <div class="btn-stack">
+            <button class="primary-btn" id="restartBtn">MAIN LAGI</button>
+            <button class="secondary-btn" id="menuBtn">PILIH PESAWAT</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
